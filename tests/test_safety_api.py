@@ -1,13 +1,50 @@
 from __future__ import annotations
 
 import json
+import sys
 import threading
 import unittest
+from unittest.mock import patch
 
+from sightline.__main__ import main
 from sightline.api.server import SightlineApp
 
 
 class TestSightlineSafetyAPI(unittest.TestCase):
+    def test_public_endpoints_guards_and_cli(self) -> None:
+        app = SightlineApp()
+
+        st_ui, ctype, _ = app.handle_request("GET", "/")
+        self.assertEqual(st_ui, 200)
+        self.assertIn("text/html", ctype)
+
+        st_hp, _, _ = app.handle_request("GET", "/api/health")
+        self.assertEqual(st_hp, 200)
+
+        st_frame, _, frame_body = app.handle_request("GET", "/api/frame?venue=metro_concourse&surge=1")
+        self.assertEqual(st_frame, 200)
+        frame_data = json.loads(frame_body)
+        self.assertEqual(frame_data["venue_id"], "metro_concourse")
+        self.assertGreater(frame_data["total_entities"], 0)
+
+        st_404, _, _ = app.handle_request("GET", "/api/unknown")
+        self.assertEqual(st_404, 404)
+
+        st_413, _, _ = app.handle_request("POST", "/api/auth", b"x" * 1_100_000)
+        self.assertEqual(st_413, 413)
+
+        st_401, _, _ = app.handle_request(
+            "POST",
+            "/api/auth",
+            json.dumps({"username": "commander-demo", "password": "wrong"}).encode(),
+        )
+        self.assertEqual(st_401, 401)
+
+        with patch.object(sys, "argv", ["sightline", "--cli", "--surge"]):
+            main()
+        with patch.object(sys, "argv", ["sightline", "--benchmark"]):
+            main()
+
     def test_rbac_and_25_thread_gate_lock_race(self) -> None:
         app = SightlineApp()
 
@@ -29,7 +66,6 @@ class TestSightlineSafetyAPI(unittest.TestCase):
         )
         cmd_token = json.loads(cmd_body)["token"]
 
-        # Operator cannot lock an exit (403)
         st_forbidden, _, _ = app.handle_request(
             "POST",
             "/api/gate",
@@ -38,7 +74,6 @@ class TestSightlineSafetyAPI(unittest.TestCase):
         )
         self.assertEqual(st_forbidden, 403)
 
-        # 25 concurrent commander lock attempts -> 1 succeeds (200), 24 get 409
         codes: list[int] = []
         lock = threading.Lock()
 
