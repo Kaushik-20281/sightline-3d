@@ -26,8 +26,8 @@ class SpatialTwinEngine:
         venue = VENUES.get(venue_id, VENUES["metro_concourse"])
         self.width_m = float(venue["width_m"])  # type: ignore[arg-type]
         self.depth_m = float(venue["depth_m"])  # type: ignore[arg-type]
-        self.nodes: list[VenueNode] = list(venue["nodes"])  # type: ignore[arg-type]
-        self.edges: list[VenueEdge] = list(venue["edges"])  # type: ignore[arg-type]
+        self.nodes: list[VenueNode] = list(venue["nodes"])  # type: ignore[call-overload]
+        self.edges: list[VenueEdge] = list(venue["edges"])  # type: ignore[call-overload]
         pixel_quad: tuple[tuple[float, float], ...] = venue["pixel_quad"]  # type: ignore[assignment]
         world_quad: tuple[tuple[float, float], ...] = venue["world_quad"]  # type: ignore[assignment]
         self.projector = HomographyProjector(pixel_quad, world_quad)
